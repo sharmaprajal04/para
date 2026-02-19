@@ -1,19 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useAccount, useWallet, setIsOpen } from "@getpara/react-sdk";
+import { useAccount, useWallet, setIsOpen, useLogout } from "@getpara/react-sdk";
 import { Shield, ArrowLeft, ChevronRight, LogOut } from "lucide-react";
 import Link from "next/link";
 import { PolicyConfig } from "./policy-config";
 import { PolicyReview } from "./policy-review";
-import { useLogout } from "@getpara/react-sdk";
 
 type Step = "auth" | "configure" | "review";
 
 export default function ParentPage() {
   const { isConnected, isLoading, embedded } = useAccount();
   const { data: wallet } = useWallet();
-  const { mutate: logout } = useLogout();
+  const { logout } = useLogout();
   const [step, setStep] = useState<Step>("auth");
   const [policyConfig, setPolicyConfig] = useState<{
     maxValueUSD: number;
@@ -29,7 +28,6 @@ export default function ParentPage() {
     logout();
   };
 
-  // Move to configure step after login
   const handleProceedToConfigure = () => {
     setStep("configure");
   };
@@ -68,7 +66,7 @@ export default function ParentPage() {
             {isConnected && (
               <>
                 <span className="text-white/40 text-sm hidden sm:block">
-                  {embedded?.email || wallet?.address?.slice(0, 8) + "..." || "Connected"}
+                  {embedded?.email || (wallet?.address ? wallet.address.slice(0, 8) + "..." : "Connected")}
                 </span>
                 <button
                   onClick={handleLogout}
@@ -145,7 +143,10 @@ export default function ParentPage() {
             <h1 className="text-3xl font-bold text-white mb-3">Parent Sign In</h1>
             <p className="text-white/50 mb-8">
               Sign in with Para to create a constrained allowance wallet for your child.
-              Use a test email ending in <code className="text-indigo-300 bg-indigo-500/10 px-1 rounded">@test.getpara.com</code> with verification code <code className="text-indigo-300 bg-indigo-500/10 px-1 rounded">123456</code>.
+              Use a test email ending in{" "}
+              <code className="text-indigo-300 bg-indigo-500/10 px-1 rounded">@test.getpara.com</code>{" "}
+              with verification code{" "}
+              <code className="text-indigo-300 bg-indigo-500/10 px-1 rounded">123456</code>.
             </p>
 
             {isLoading ? (
@@ -163,7 +164,7 @@ export default function ParentPage() {
                   {embedded?.email && (
                     <p className="text-white/60 text-sm">{embedded.email}</p>
                   )}
-                  {wallet && (
+                  {wallet?.address && (
                     <p className="text-white/40 text-xs font-mono mt-1">
                       {wallet.address}
                     </p>
@@ -204,7 +205,16 @@ export default function ParentPage() {
         {/* Not connected guard for later steps */}
         {(step === "configure" || step === "review") && !isConnected && (
           <div className="text-center text-white/40 py-12">
-            <p>Session expired. <Link href="/parent" className="text-indigo-400 hover:underline" onClick={() => setStep("auth")}>Sign in again</Link></p>
+            <p>
+              Session expired.{" "}
+              <Link
+                href="/parent"
+                className="text-indigo-400 hover:underline"
+                onClick={() => setStep("auth")}
+              >
+                Sign in again
+              </Link>
+            </p>
           </div>
         )}
       </div>
