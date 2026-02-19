@@ -21,19 +21,30 @@ const nextConfig: NextConfig = {
   },
   webpack: (config, { isServer }) => {
     if (!isServer) {
+        config.resolve = config.resolve || {};
+        config.resolve.fallback = {
+          ...config.resolve.fallback,
+          fs: false,
+          net: false,
+          tls: false,
+          crypto: false,
+          stream: false,
+          path: false,
+          os: false,
+        };
+      }
+
+      // Silence optional peer deps that are not installed
       config.resolve = config.resolve || {};
-      config.resolve.fallback = {
-        ...config.resolve.fallback,
-        fs: false,
-        net: false,
-        tls: false,
-        crypto: false,
-        stream: false,
-        path: false,
-        os: false,
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        "pino-pretty": false,
+        "@farcaster/miniapp-sdk": false,
+        "@farcaster/miniapp-wagmi-connector": false,
+        "@farcaster/mini-app-solana": false,
       };
-    }
-    return config;
+
+      return config;
   },
   transpilePackages: [
     '@getpara/react-sdk',
