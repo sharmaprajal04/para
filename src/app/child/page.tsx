@@ -312,44 +312,93 @@ export default function ChildPage() {
               </ul>
             </div>
 
-              {/* Raw Para Policy toggle */}
-            <div className="bg-black/30 border border-white/10 rounded-2xl overflow-hidden mb-6">
-              <button
-                onClick={() => setShowDetails(!showDetails)}
-                className="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-white/5 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="flex gap-1">
-                    <div className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
-                    <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
-                    <div className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
+              {/* Wallet accessibility status */}
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-4 mb-4">
+                <p className="text-white/40 text-xs font-medium uppercase tracking-wide mb-3">Wallet Status</p>
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  {/* Real wallet */}
+                  <div className="space-y-1">
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center mx-auto bg-emerald-500/20">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    </div>
+                    <p className="text-white text-xs font-medium">Real Wallet</p>
+                    <p className="text-white/30 text-xs">Para-managed</p>
                   </div>
-                  <span className="text-white/50 text-xs">
-                    Raw Para Policy — Click to {showDetails ? "hide" : "show"}
-                  </span>
+                  {/* Signer */}
+                  <div className="space-y-1">
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center mx-auto ${signerLoading ? "bg-amber-500/20" : viemClient ? "bg-emerald-500/20" : "bg-red-500/20"}`}>
+                      {signerLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" />
+                      ) : viemClient ? (
+                        <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <WifiOff className="w-3.5 h-3.5 text-red-400" />
+                      )}
+                    </div>
+                    <p className="text-white text-xs font-medium">Signer</p>
+                    <p className={`text-xs ${signerLoading ? "text-amber-400/70" : viemClient ? "text-emerald-400/70" : "text-red-400/70"}`}>
+                      {signerLoading ? "Loading…" : viemClient ? "Ready" : "Unavailable"}
+                    </p>
+                  </div>
+                  {/* Transactions */}
+                  <div className="space-y-1">
+                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center mx-auto ${viemClient ? "bg-emerald-500/20" : "bg-white/10"}`}>
+                      <Send className="w-3.5 h-3.5 text-emerald-400" />
+                    </div>
+                    <p className="text-white text-xs font-medium">Transactions</p>
+                    <p className={`text-xs ${viemClient ? "text-emerald-400/70" : "text-white/30"}`}>
+                      {viemClient ? "Enabled" : "Waiting…"}
+                    </p>
+                  </div>
                 </div>
-                <Shield className="w-4 h-4 text-white/30" />
-              </button>
-              {showDetails && (
-                <div className="border-t border-white/10 p-4 overflow-x-auto">
-                  <pre className="text-xs text-green-400/80 leading-relaxed">{policyJson}</pre>
+              </div>
+
+              {/* Send Transaction */}
+              {wallet?.address && (
+                <div className="mb-4">
+                  <SendTransaction walletAddress={wallet.address} maxUSD={maxUSD} />
                 </div>
               )}
-            </div>
 
-            {/* Summary chips */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 text-center">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto mb-2" />
-                <p className="text-white text-sm font-medium">Transfers</p>
-                <p className="text-white/40 text-xs">Up to ${maxUSD} USD</p>
+              {/* Raw Para Policy toggle */}
+              <div className="bg-black/30 border border-white/10 rounded-2xl overflow-hidden mb-6">
+                <button
+                  onClick={() => setShowDetails(!showDetails)}
+                  className="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-white/5 transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="flex gap-1">
+                      <div className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
+                      <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
+                      <div className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
+                    </div>
+                    <span className="text-white/50 text-xs">
+                      Raw Para Policy (read-only) — Click to {showDetails ? "hide" : "show"}
+                    </span>
+                  </div>
+                  <Shield className="w-4 h-4 text-white/30" />
+                </button>
+                {showDetails && (
+                  <div className="border-t border-white/10 p-4 overflow-x-auto">
+                    <p className="text-white/20 text-xs mb-2">Informational only — enforced server-side by Para</p>
+                    <pre className="text-xs text-green-400/80 leading-relaxed">{policyJson}</pre>
+                  </div>
+                )}
               </div>
-              <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-center">
-                <Lock className="w-5 h-5 text-red-400 mx-auto mb-2" />
-                <p className="text-white text-sm font-medium">Deploy Contracts</p>
-                <p className="text-white/40 text-xs">Blocked</p>
+
+              {/* Summary chips */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 text-center">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto mb-2" />
+                  <p className="text-white text-sm font-medium">Transfers</p>
+                  <p className="text-white/40 text-xs">Up to ${maxUSD} USD</p>
+                </div>
+                <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-center">
+                  <Lock className="w-5 h-5 text-red-400 mx-auto mb-2" />
+                  <p className="text-white text-sm font-medium">Deploy Contracts</p>
+                  <p className="text-white/40 text-xs">Blocked</p>
+                </div>
               </div>
-            </div>
           </div>
         )}
       </div>
