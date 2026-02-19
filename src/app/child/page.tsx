@@ -5,7 +5,7 @@ import { useAccount, useWallet, setIsOpen, useLogout } from "@getpara/react-sdk"
 import { useViemClient } from "@getpara/react-sdk/evm";
 import { http } from "viem";
 import { base } from "viem/chains";
-import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut, Info, Wifi, WifiOff } from "lucide-react";
+import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut, Info, Wifi, WifiOff, Loader2, Send } from "lucide-react";
 import Link from "next/link";
 import { buildAllowancePolicy, type ParaPolicy } from "@/lib/permissions";
 import { SendTransaction } from "./send-transaction";
