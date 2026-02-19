@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useAccount, useWallet, setIsOpen, useLogout } from "@getpara/react-sdk";
 import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut, Info } from "lucide-react";
 import Link from "next/link";
-import { policyToReadableRules, buildAllowancePolicy, type ParaPolicy } from "@/lib/permissions";
+import { buildAllowancePolicy, type ParaPolicy } from "@/lib/permissions";
 
 const POLICY_STORAGE_KEY = "allowance_wallet_policy";
 const DEFAULT_MAX_USD = 15;
