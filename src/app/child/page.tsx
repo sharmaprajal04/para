@@ -2,9 +2,13 @@
 
 import { useState, useEffect } from "react";
 import { useAccount, useWallet, setIsOpen, useLogout } from "@getpara/react-sdk";
-import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut, Info } from "lucide-react";
+import { useViemClient } from "@getpara/react-sdk/evm";
+import { http } from "viem";
+import { base } from "viem/chains";
+import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut, Info, Wifi, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { buildAllowancePolicy, type ParaPolicy } from "@/lib/permissions";
+import { SendTransaction } from "./send-transaction";
 
 const POLICY_STORAGE_KEY = "allowance_wallet_policy";
 const DEFAULT_MAX_USD = 15;
