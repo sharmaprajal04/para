@@ -312,7 +312,7 @@ export default function ChildPage() {
               </ul>
             </div>
 
-            {/* Raw Para Policy toggle */}
+              {/* Raw Para Policy toggle */}
             <div className="bg-black/30 border border-white/10 rounded-2xl overflow-hidden mb-6">
               <button
                 onClick={() => setShowDetails(!showDetails)}
