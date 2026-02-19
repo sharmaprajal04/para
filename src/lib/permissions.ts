@@ -44,49 +44,32 @@ export interface AllowanceConfig {
   childEmail: string;
 }
 
-// Build a Para-compliant policy from allowance config
-// Chain: Base (chainId 8453)
-export function buildAllowancePolicy(config: AllowanceConfig, partnerId: string): ParaPolicy {
-  const BASE_CHAIN_ID = "8453";
+// Base chain (chainId 8453)
+const BASE_CHAIN_ID = "8453";
 
-  const permissions: PolicyPermission[] = [
-    // ALLOW transfers on Base
+/**
+ * Build a Para-compliant policy from allowance config.
+ *
+ * Rules encoded:
+ *  - ALLOW TRANSFER on Base with VALUE <= maxTransactionValueUSD (EQUALS = max cap)
+ *  - Optional TO_ADDRESS INCLUDED_IN allowlist
+ *  - DENY DEPLOY_CONTRACT on Base
+ */
+export function buildAllowancePolicy(config: AllowanceConfig, partnerId: string): ParaPolicy {
+  // Conditions for the ALLOW TRANSFER permission
+  const transferConditions: PolicyCondition[] = [
+    // Max transaction value enforced by Para backend via VALUE EQUALS comparison
     {
-      effect: "ALLOW",
-      chainId: BASE_CHAIN_ID,
-      type: "TRANSFER",
-      conditions: [
-        // Restrict by max value (in wei-equivalent; we store as USD cents for clarity)
-        // Reference: max USD value * 1e18 (in wei, assuming 1 USD ~ 1e18 wei for demo)
-        // In practice, Para backend converts USD to wei using live price feeds
-        {
-          type: "STATIC",
-          resource: "VALUE",
-          comparator: "GREATER_THAN",
-          // Store as USD * 100 (cents) so backend can compare
-          reference: 0, // minimum: allow any positive value
-        },
-        {
-          type: "STATIC",
-          resource: "VALUE",
-          comparator: "EQUALS",
-          // max value in USD (stored as a number, Para backend enforces)
-          reference: config.maxTransactionValueUSD,
-        },
-      ],
-    },
-    // DENY contract deployments
-    {
-      effect: "DENY",
-      chainId: BASE_CHAIN_ID,
-      type: "DEPLOY_CONTRACT",
-      conditions: [],
+      type: "STATIC",
+      resource: "VALUE",
+      comparator: "EQUALS",
+      reference: config.maxTransactionValueUSD,
     },
   ];
 
-  // If allowlist provided, add TO_ADDRESS condition
+  // Optional recipient allowlist
   if (config.allowlistedAddresses.length > 0) {
-    permissions[0].conditions.push({
+    transferConditions.push({
       type: "STATIC",
       resource: "TO_ADDRESS",
       comparator: "INCLUDED_IN",
@@ -101,13 +84,15 @@ export function buildAllowancePolicy(config: AllowanceConfig, partnerId: string)
         name: "Allowance Transfer",
         description: `Send up to $${config.maxTransactionValueUSD} USD per transaction on Base network`,
         required: true,
-        permissions,
-      },
-      {
-        name: "No Contract Deployments",
-        description: "Contract deployments are not permitted",
-        required: true,
         permissions: [
+          // Allow transfers on Base with value cap + optional address allowlist
+          {
+            effect: "ALLOW",
+            chainId: BASE_CHAIN_ID,
+            type: "TRANSFER",
+            conditions: transferConditions,
+          },
+          // Block contract deployments on Base
           {
             effect: "DENY",
             chainId: BASE_CHAIN_ID,
@@ -120,13 +105,13 @@ export function buildAllowancePolicy(config: AllowanceConfig, partnerId: string)
   };
 }
 
-// Human-readable rule descriptions
+// Human-readable rule descriptions for display in the UI
 export function policyToReadableRules(policy: ParaPolicy): string[] {
   const rules: string[] = [];
 
   for (const scope of policy.scopes) {
     for (const perm of scope.permissions) {
-      const chainLabel = perm.chainId === "8453" ? "Base" : `Chain ${perm.chainId}`;
+      const chainLabel = perm.chainId === BASE_CHAIN_ID ? "Base" : `Chain ${perm.chainId}`;
 
       if (perm.effect === "DENY" && perm.type === "DEPLOY_CONTRACT") {
         rules.push("Contract deployments are blocked");
@@ -155,11 +140,12 @@ export function policyToReadableRules(policy: ParaPolicy): string[] {
           addrs.forEach((addr) => {
             rules.push(`  • ${addr}`);
           });
+        } else {
+          rules.push("Any recipient address is allowed");
         }
       }
     }
   }
 
-  // Remove duplicates
   return [...new Set(rules)];
 }
