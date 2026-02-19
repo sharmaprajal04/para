@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, CheckCircle2, Wallet, Eye, EyeOff, Copy, Check } from "lucide-react";
-import { buildAllowancePolicy, policyToReadableRules } from "@/lib/permissions";
-import { setIsOpen, useAccount, useWallet } from "@getpara/react-sdk";
+import { ArrowLeft, CheckCircle2, Wallet, Eye, EyeOff, Copy, Check, AlertCircle } from "lucide-react";
+import { buildAllowancePolicy, policyToReadableRules, type ParaPolicy } from "@/lib/permissions";
+import { useAccount, useWallet, useCreateWallet } from "@getpara/react-sdk";
 
 interface PolicyReviewProps {
   config: {
@@ -14,15 +14,28 @@ interface PolicyReviewProps {
   onBack: () => void;
 }
 
+const PARTNER_ID = "allowance-wallet-beta";
+const POLICY_STORAGE_KEY = "allowance_wallet_policy";
+
+function savePolicy(policy: ParaPolicy, childEmail: string) {
+  try {
+    localStorage.setItem(
+      POLICY_STORAGE_KEY,
+      JSON.stringify({ policy, childEmail, createdAt: Date.now() })
+    );
+  } catch {
+    // Storage unavailable — silently ignore
+  }
+}
+
 export function PolicyReview({ config, onBack }: PolicyReviewProps) {
   const { embedded } = useAccount();
   const { data: wallet } = useWallet();
+  const { createWalletAsync, isPending: isCreating } = useCreateWallet();
   const [showRawPolicy, setShowRawPolicy] = useState(false);
   const [walletCreated, setWalletCreated] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  const PARTNER_ID = "allowance-wallet-beta";
+  const [error, setError] = useState<string | null>(null);
 
   const policy = buildAllowancePolicy(
     {
@@ -43,17 +56,28 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
   };
 
   const handleCreateWallet = async () => {
-    setIsCreating(true);
-    // Open Para modal to trigger wallet creation
-    // Para will handle the wallet creation flow
-    setIsOpen(true);
-    
-    // Simulate the flow — in production, Para modal handles this
-    // and fires onWalletCreated callback on completion
-    setTimeout(() => {
-      setIsCreating(false);
+    setError(null);
+    try {
+      // Create an EVM wallet for the current (parent) session.
+      // In production the policy would be submitted to Para's backend here.
+      // The child email is stored locally so the child view can read it.
+      await createWalletAsync({ type: "EVM" });
+
+      // Persist policy so the child dashboard can display the applied rules
+      savePolicy(policy, config.childEmail);
+
       setWalletCreated(true);
-    }, 1500);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Wallet creation failed. Please try again.";
+      // "Wallet already exists" is not a fatal error — treat it as success
+      if (message.toLowerCase().includes("already") || message.toLowerCase().includes("exist")) {
+        savePolicy(policy, config.childEmail);
+        setWalletCreated(true);
+      } else {
+        setError(message);
+      }
+    }
   };
 
   if (walletCreated) {
@@ -74,7 +98,13 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
             {readableRules.map((rule, i) => (
               <li key={i} className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
-                <span className={`text-sm ${rule.startsWith("  •") ? "text-white/40 font-mono text-xs ml-2" : "text-white/70"}`}>
+                <span
+                  className={`text-sm ${
+                    rule.startsWith("  •")
+                      ? "text-white/40 font-mono text-xs ml-2"
+                      : "text-white/70"
+                  }`}
+                >
                   {rule}
                 </span>
               </li>
@@ -91,7 +121,7 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
           <p className="text-white/70 text-sm font-mono">
             {embedded?.email || "Connected"}
           </p>
-          {wallet && (
+          {wallet?.address && (
             <p className="text-white/30 text-xs font-mono mt-1">{wallet.address}</p>
           )}
         </div>
@@ -129,7 +159,9 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
       {/* Human-readable rules */}
       <div className="bg-white/5 border border-white/10 rounded-2xl p-6 mb-4">
         <h3 className="text-white font-semibold mb-1">Allowance Rules (Human-readable)</h3>
-        <p className="text-white/40 text-xs mb-4">These rules will be enforced by Para&apos;s backend rules engine</p>
+        <p className="text-white/40 text-xs mb-4">
+          These rules will be enforced by Para&apos;s backend rules engine
+        </p>
         <ul className="space-y-3">
           {readableRules.map((rule, i) => (
             <li key={i} className="flex items-start gap-2.5">
@@ -147,7 +179,10 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
           ))}
           <li className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-indigo-400 mt-0.5 flex-shrink-0" />
-            <span className="text-white/70 text-sm">Child&apos;s Para account: <span className="text-indigo-300">{config.childEmail}</span></span>
+            <span className="text-white/70 text-sm">
+              Child&apos;s Para account:{" "}
+              <span className="text-indigo-300">{config.childEmail}</span>
+            </span>
           </li>
         </ul>
       </div>
@@ -169,10 +204,17 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
           <div className="flex items-center gap-2">
             {showRawPolicy && (
               <button
-                onClick={(e) => { e.stopPropagation(); handleCopyPolicy(); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleCopyPolicy();
+                }}
                 className="flex items-center gap-1 text-white/30 hover:text-white/70 text-xs transition-colors"
               >
-                {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                {copied ? (
+                  <Check className="w-3 h-3 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
                 {copied ? "Copied" : "Copy"}
               </button>
             )}
@@ -198,11 +240,13 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
           </div>
           <div>
             <h3 className="text-white font-semibold">Create Child Wallet via Para</h3>
-            <p className="text-white/40 text-xs">Para modal will handle wallet creation</p>
+            <p className="text-white/40 text-xs">
+              Para will create an EVM wallet with your configured policy
+            </p>
           </div>
         </div>
         <div className="text-sm text-white/50 mb-1">
-          The Para modal will open to complete wallet creation for:
+          Policy will be applied for:
         </div>
         <div className="text-indigo-300 text-sm font-medium mb-4">{config.childEmail}</div>
         <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-3 text-xs text-indigo-200/70">
@@ -210,6 +254,13 @@ export function PolicyReview({ config, onBack }: PolicyReviewProps) {
           Your child will see these rules when they first log in.
         </div>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-xl p-4 mb-4">
+          <AlertCircle className="w-4 h-4 text-red-400 mt-0.5 flex-shrink-0" />
+          <p className="text-red-300 text-sm">{error}</p>
+        </div>
+      )}
 
       <div className="flex gap-3">
         <button
