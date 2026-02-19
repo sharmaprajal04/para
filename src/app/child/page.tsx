@@ -34,6 +34,12 @@ export default function ChildPage() {
   const { isConnected, isLoading, embedded } = useAccount();
   const { data: wallet } = useWallet();
   const { logout } = useLogout();
+  const { viemClient, isLoading: signerLoading } = useViemClient({
+    walletClientConfig: {
+      chain: base,
+      transport: http("https://mainnet.base.org"),
+    },
+  });
   const [showDetails, setShowDetails] = useState(false);
   const [storedData, setStoredData] = useState<StoredPolicyData | null>(null);
 
