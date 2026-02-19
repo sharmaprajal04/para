@@ -50,7 +50,6 @@ export default function ChildPage() {
       PARTNER_ID
     );
 
-  const readableRules = policyToReadableRules(activePolicy);
   const policyJson = JSON.stringify(activePolicy, null, 2);
 
   // Derive display values from the active policy
