@@ -1,28 +1,75 @@
 "use client";
 
-import { useState } from "react";
-import { useAccount, useWallet, setIsOpen } from "@getpara/react-sdk";
-import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useAccount, useWallet, setIsOpen, useLogout } from "@getpara/react-sdk";
+import { Coins, ArrowLeft, Shield, Lock, CheckCircle2, AlertCircle, LogOut, Info } from "lucide-react";
 import Link from "next/link";
-import { policyToReadableRules, buildAllowancePolicy } from "@/lib/permissions";
-import { useLogout } from "@getpara/react-sdk";
+import { policyToReadableRules, buildAllowancePolicy, type ParaPolicy } from "@/lib/permissions";
+
+const POLICY_STORAGE_KEY = "allowance_wallet_policy";
+const DEFAULT_MAX_USD = 15;
+const PARTNER_ID = "allowance-wallet-beta";
+
+interface StoredPolicyData {
+  policy: ParaPolicy;
+  childEmail: string;
+  createdAt: number;
+}
+
+function loadStoredPolicy(): StoredPolicyData | null {
+  try {
+    const raw = localStorage.getItem(POLICY_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as StoredPolicyData;
+  } catch {
+    return null;
+  }
+}
 
 export default function ChildPage() {
   const { isConnected, isLoading, embedded } = useAccount();
   const { data: wallet } = useWallet();
-  const { mutate: logout } = useLogout();
+  const { logout } = useLogout();
   const [showDetails, setShowDetails] = useState(false);
+  const [storedData, setStoredData] = useState<StoredPolicyData | null>(null);
 
-  // Demo policy — in production this would be fetched from Para's backend
-  // based on the logged-in user's wallet permissions
-  const DEMO_CONFIG = {
-    maxTransactionValueUSD: 15,
-    allowlistedAddresses: [],
-    childEmail: embedded?.email || "child@test.getpara.com",
-  };
+  // Load policy from localStorage after mount (client-only)
+  useEffect(() => {
+    setStoredData(loadStoredPolicy());
+  }, []);
 
-  const demoPolicy = buildAllowancePolicy(DEMO_CONFIG, "allowance-wallet-beta");
-  const readableRules = policyToReadableRules(demoPolicy);
+  // Use stored policy if available, otherwise fall back to the default demo policy
+  const activePolicy: ParaPolicy =
+    storedData?.policy ??
+    buildAllowancePolicy(
+      {
+        maxTransactionValueUSD: DEFAULT_MAX_USD,
+        allowlistedAddresses: [],
+        childEmail: embedded?.email ?? "child@test.getpara.com",
+      },
+      PARTNER_ID
+    );
+
+  const readableRules = policyToReadableRules(activePolicy);
+  const policyJson = JSON.stringify(activePolicy, null, 2);
+
+  // Derive display values from the active policy
+  const transferScope = activePolicy.scopes.find((s) =>
+    s.permissions.some((p) => p.effect === "ALLOW" && p.type === "TRANSFER")
+  );
+  const transferPerm = transferScope?.permissions.find(
+    (p) => p.effect === "ALLOW" && p.type === "TRANSFER"
+  );
+  const valueCondition = transferPerm?.conditions.find(
+    (c) => c.resource === "VALUE" && c.comparator === "EQUALS"
+  );
+  const addressCondition = transferPerm?.conditions.find(
+    (c) => c.resource === "TO_ADDRESS" && c.comparator === "INCLUDED_IN"
+  );
+  const maxUSD = valueCondition ? Number(valueCondition.reference) : DEFAULT_MAX_USD;
+  const allowedAddresses = Array.isArray(addressCondition?.reference)
+    ? (addressCondition.reference as string[])
+    : [];
 
   const handleOpenModal = () => {
     setIsOpen(true);
@@ -52,7 +99,8 @@ export default function ChildPage() {
             {isConnected && (
               <>
                 <span className="text-white/40 text-sm hidden sm:block">
-                  {embedded?.email || wallet?.address?.slice(0, 8) + "..." || "Connected"}
+                  {embedded?.email ||
+                    (wallet?.address ? wallet.address.slice(0, 8) + "..." : "Connected")}
                 </span>
                 <button
                   onClick={handleLogout}
@@ -85,7 +133,12 @@ export default function ChildPage() {
             <h1 className="text-3xl font-bold text-white mb-3">Your Allowance Wallet</h1>
             <p className="text-white/50 mb-8">
               Sign in with Para to view your wallet and see the rules your parent has set.
-              Use a test email ending in <code className="text-emerald-300 bg-emerald-500/10 px-1 rounded">@test.getpara.com</code> with code <code className="text-emerald-300 bg-emerald-500/10 px-1 rounded">123456</code>.
+              Use a test email ending in{" "}
+              <code className="text-emerald-300 bg-emerald-500/10 px-1 rounded">
+                @test.getpara.com
+              </code>{" "}
+              with code{" "}
+              <code className="text-emerald-300 bg-emerald-500/10 px-1 rounded">123456</code>.
             </p>
             <button
               onClick={handleOpenModal}
@@ -104,18 +157,21 @@ export default function ChildPage() {
               </div>
               <h1 className="text-3xl font-bold text-white mb-2">Your Allowance Wallet</h1>
               <p className="text-white/50 text-sm">
-                Signed in as <span className="text-emerald-300">{embedded?.email || "Connected"}</span>
+                Signed in as{" "}
+                <span className="text-emerald-300">{embedded?.email || "Connected"}</span>
               </p>
-              {wallet && (
+              {wallet?.address && (
                 <p className="text-white/30 text-xs font-mono mt-1">{wallet.address}</p>
               )}
             </div>
 
-            {/* First-login notice */}
+            {/* First-login / policy notice */}
             <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5 mb-6 flex gap-3">
               <AlertCircle className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-emerald-300 font-medium text-sm mb-1">Welcome! Your wallet has rules</h3>
+                <h3 className="text-emerald-300 font-medium text-sm mb-1">
+                  Welcome! Your wallet has rules
+                </h3>
                 <p className="text-white/50 text-sm">
                   Your parent has set up this wallet with Para permissions. The rules below are
                   enforced by Para&apos;s backend — they cannot be bypassed.
@@ -123,11 +179,34 @@ export default function ChildPage() {
               </div>
             </div>
 
+            {/* Policy source indicator */}
+            {storedData ? (
+              <div className="flex items-center gap-2 mb-4 px-1">
+                <Info className="w-3.5 h-3.5 text-indigo-400" />
+                <span className="text-indigo-300/70 text-xs">
+                  Policy set by parent on{" "}
+                  {new Date(storedData.createdAt).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}
+                  {storedData.childEmail && ` for ${storedData.childEmail}`}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 mb-4 px-1">
+                <Info className="w-3.5 h-3.5 text-white/30" />
+                <span className="text-white/30 text-xs">
+                  Showing default demo policy — have a parent configure rules first.
+                </span>
+              </div>
+            )}
+
             {/* Rules */}
             <div className="bg-white/5 border border-white/10 rounded-2xl p-6 mb-4">
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3 mb-5">
                 <div className="w-9 h-9 bg-indigo-500/20 rounded-xl flex items-center justify-center">
-                  <Shield className="w-4.5 h-4.5 text-indigo-400" />
+                  <Shield className="w-4 h-4 text-indigo-400" />
                 </div>
                 <div>
                   <h2 className="text-white font-semibold">Your Wallet Rules</h2>
@@ -135,15 +214,17 @@ export default function ChildPage() {
                 </div>
               </div>
 
-              <ul className="space-y-3 mb-4">
-                {/* Network */}
+              <ul className="space-y-4">
+                {/* Network — always Base */}
                 <li className="flex items-start gap-3">
                   <div className="w-7 h-7 bg-blue-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
                     <div className="w-2 h-2 bg-blue-400 rounded-full" />
                   </div>
                   <div>
                     <p className="text-white text-sm font-medium">Base Network Only</p>
-                    <p className="text-white/40 text-xs">All transactions are restricted to the Base chain (chainId: 8453)</p>
+                    <p className="text-white/40 text-xs">
+                      All transactions are restricted to the Base chain (chainId: 8453)
+                    </p>
                   </div>
                 </li>
 
@@ -153,26 +234,63 @@ export default function ChildPage() {
                     <span className="text-amber-400 text-xs font-bold">$</span>
                   </div>
                   <div>
-                    <p className="text-white text-sm font-medium">Max ${DEMO_CONFIG.maxTransactionValueUSD} Per Transaction</p>
-                    <p className="text-white/40 text-xs">You cannot send more than ${DEMO_CONFIG.maxTransactionValueUSD} USD in a single transaction</p>
+                    <p className="text-white text-sm font-medium">
+                      Max ${maxUSD} Per Transaction
+                    </p>
+                    <p className="text-white/40 text-xs">
+                      You cannot send more than ${maxUSD} USD in a single transaction
+                    </p>
                   </div>
                 </li>
 
-                {readableRules.map((rule, i) => {
-                  if (rule.startsWith("  •") || rule.includes("Base")) return null;
-                  return (
-                    <li key={i} className="flex items-start gap-3">
-                      <div className="w-7 h-7 bg-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                      </div>
-                      <div>
-                        <p className="text-white/70 text-sm">{rule}</p>
-                      </div>
-                    </li>
-                  );
-                })}
+                {/* Transfers only */}
+                <li className="flex items-start gap-3">
+                  <div className="w-7 h-7 bg-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <p className="text-white text-sm font-medium">Transfers Only</p>
+                    <p className="text-white/40 text-xs">
+                      Only ETH/token transfers are permitted — no smart contract calls
+                    </p>
+                  </div>
+                </li>
 
-                {/* Blocked actions */}
+                {/* Allowlisted addresses (if any) */}
+                {allowedAddresses.length > 0 ? (
+                  <li className="flex items-start gap-3">
+                    <div className="w-7 h-7 bg-violet-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <Shield className="w-3.5 h-3.5 text-violet-400" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white text-sm font-medium mb-1">
+                        Approved Recipients Only ({allowedAddresses.length})
+                      </p>
+                      <p className="text-white/40 text-xs mb-2">
+                        You can only send to the following addresses
+                      </p>
+                      <div className="space-y-1">
+                        {allowedAddresses.map((addr) => (
+                          <p key={addr} className="text-white/50 text-xs font-mono truncate">
+                            {addr}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  </li>
+                ) : (
+                  <li className="flex items-start gap-3">
+                    <div className="w-7 h-7 bg-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="text-white text-sm font-medium">Any Recipient Allowed</p>
+                      <p className="text-white/40 text-xs">No address allowlist — send to anyone</p>
+                    </div>
+                  </li>
+                )}
+
+                {/* Blocked: contract deployments */}
                 <li className="flex items-start gap-3">
                   <div className="w-7 h-7 bg-red-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
                     <Lock className="w-3.5 h-3.5 text-red-400" />
@@ -185,7 +303,7 @@ export default function ChildPage() {
               </ul>
             </div>
 
-            {/* Para Policy Schema */}
+            {/* Raw Para Policy toggle */}
             <div className="bg-black/30 border border-white/10 rounded-2xl overflow-hidden mb-6">
               <button
                 onClick={() => setShowDetails(!showDetails)}
@@ -197,25 +315,25 @@ export default function ChildPage() {
                     <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
                     <div className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
                   </div>
-                  <span className="text-white/50 text-xs">Raw Para Policy — Click to {showDetails ? "hide" : "show"}</span>
+                  <span className="text-white/50 text-xs">
+                    Raw Para Policy — Click to {showDetails ? "hide" : "show"}
+                  </span>
                 </div>
                 <Shield className="w-4 h-4 text-white/30" />
               </button>
               {showDetails && (
                 <div className="border-t border-white/10 p-4 overflow-x-auto">
-                  <pre className="text-xs text-green-400/80 leading-relaxed">
-                    {JSON.stringify(demoPolicy, null, 2)}
-                  </pre>
+                  <pre className="text-xs text-green-400/80 leading-relaxed">{policyJson}</pre>
                 </div>
               )}
             </div>
 
-            {/* Permitted scope */}
+            {/* Summary chips */}
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 text-center">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 mx-auto mb-2" />
                 <p className="text-white text-sm font-medium">Transfers</p>
-                <p className="text-white/40 text-xs">Up to ${DEMO_CONFIG.maxTransactionValueUSD}</p>
+                <p className="text-white/40 text-xs">Up to ${maxUSD} USD</p>
               </div>
               <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4 text-center">
                 <Lock className="w-5 h-5 text-red-400 mx-auto mb-2" />
